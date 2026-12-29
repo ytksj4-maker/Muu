@@ -9,175 +9,247 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <link rel="apple-touch-icon" href="icon.png">
   <style>
+    :root {
+      --bg-main: #f3f1ed;       /* 明るいグレージュ */
+      --bg-card: #faf9f6;       /* オフホワイト・グレージュ */
+      --border-soft: #dcd7ce;   /* グレージュ境界線 */
+      --text-main: #3b3834;     /* チャコールブラウン */
+      --text-sub: #78736a;      /* ウォームグレー */
+      --blue-soft: #6b9ac4;     /* 薄めの青（メイン） */
+      --blue-pale: #e8f0f7;     /* 淡い青（背景用） */
+      --blue-dark: #4f7da6;     /* ボタンホバー等 */
+      --green-soft: #4d8b6f;    /* 利益表示 */
+      --red-soft: #c96a6a;      /* 削除・警告 */
+    }
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: #f8fafc; color: #1e293b; margin: 0;
-      padding: env(safe-area-inset-top) 16px env(safe-area-inset-bottom);
+      background: var(--bg-main); color: var(--text-main); margin: 0;
+      padding: env(safe-area-inset-top) 14px env(safe-area-inset-bottom);
     }
-    .container { max-width: 520px; margin: 0 auto; padding: 16px 0 60px; }
-    h1 { font-size: 1.25rem; margin-bottom: 12px; text-align: center; }
-    .summary {
-      background: #2563eb; color: #fff; padding: 14px; border-radius: 12px;
-      display: flex; justify-content: space-around; margin-bottom: 16px; text-align: center;
+    .container { max-width: 600px; margin: 0 auto; padding: 14px 0 70px; }
+    header {
+      display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;
     }
-    .summary div span { display: block; font-size: 0.75rem; opacity: 0.9; }
-    .summary div strong { font-size: 1.15rem; }
+    h1 { font-size: 1.2rem; margin: 0; color: var(--text-main); }
+    .logout-btn {
+      width: auto; padding: 6px 12px; font-size: 0.8rem; margin: 0;
+      background: var(--bg-card); color: var(--text-sub); border: 1px solid var(--border-soft);
+    }
+
+    /* 集計ダッシュボード */
+    .summary-grid {
+      display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 14px;
+    }
+    .summary-box {
+      background: var(--bg-card); border: 1px solid var(--border-soft);
+      border-radius: 12px; padding: 10px 12px; text-align: center;
+    }
+    .summary-box.highlight {
+      background: var(--blue-pale); border-color: #c2d6e8; grid-column: span 2;
+      display: flex; justify-content: space-around; align-items: center;
+    }
+    .summary-box span { display: block; font-size: 0.75rem; color: var(--text-sub); }
+    .summary-box strong { font-size: 1.15rem; color: var(--text-main); }
+    .summary-box.highlight strong { color: var(--blue-dark); }
+
+    /* タブ切替 */
+    .tabs { display: flex; gap: 8px; margin-bottom: 12px; }
+    .tab-btn {
+      flex: 1; padding: 10px; border-radius: 10px; border: 1px solid var(--border-soft);
+      background: var(--bg-card); color: var(--text-sub); font-weight: bold; cursor: pointer; margin: 0;
+    }
+    .tab-btn.active {
+      background: var(--blue-soft); color: #fff; border-color: var(--blue-soft);
+    }
+
     .card {
-      background: #fff; padding: 16px; border-radius: 12px;
-      box-shadow: 0 1px 3px rgba(0,0,0,0.08); margin-bottom: 16px;
+      background: var(--bg-card); border: 1px solid var(--border-soft);
+      padding: 16px; border-radius: 14px; margin-bottom: 14px;
     }
-    input, textarea, button {
+    label { display: block; font-size: 0.8rem; color: var(--text-sub); margin-bottom: 4px; }
+    input, select, textarea, button {
       width: 100%; box-sizing: border-box; font-size: 16px;
-      padding: 10px; margin-bottom: 10px; border: 1px solid #cbd5e1; border-radius: 8px;
+      padding: 10px; margin-bottom: 10px; border: 1px solid var(--border-soft);
+      border-radius: 8px; background: #fff; color: var(--text-main);
+    }
+    input:focus, select:focus, textarea:focus {
+      outline: none; border-color: var(--blue-soft);
     }
     .row { display: flex; gap: 8px; }
+    .row > div { flex: 1; }
     button.primary {
-      background: #2563eb; color: #fff; border: none; font-weight: bold; cursor: pointer;
+      background: var(--blue-soft); color: #fff; border: none; font-weight: bold; cursor: pointer;
     }
+    button.primary:hover { background: var(--blue-dark); }
+    button.secondary {
+      background: var(--blue-pale); color: var(--blue-dark); border: 1px solid #c2d6e8;
+      font-weight: bold; cursor: pointer;
+    }
+
+    /* 検索・フィルターバー */
+    .filter-bar { display: flex; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+    .filter-bar input { flex: 2; min-width: 160px; margin-bottom: 0; }
+    .filter-bar select { flex: 1; min-width: 110px; margin-bottom: 0; }
+    .csv-btn {
+      padding: 8px 12px; font-size: 0.85rem; width: auto; margin-bottom: 0;
+    }
+
+    /* 商品リスト */
     .item {
-      display: flex; gap: 12px; align-items: center;
-      border-bottom: 1px solid #e2e8f0; padding: 12px 0;
+      display: flex; gap: 12px; align-items: flex-start;
+      border-bottom: 1px solid var(--border-soft); padding: 12px 0;
     }
-    .item:last-child { border-bottom: none; }
+    .item:last-child { border-bottom: none; padding-bottom: 0; }
     .item img {
-      width: 64px; height: 64px; object-fit: cover; border-radius: 8px; background: #e2e8f0;
+      width: 68px; height: 68px; object-fit: cover; border-radius: 10px;
+      background: #e6e2da; border: 1px solid var(--border-soft); flex-shrink: 0;
     }
-    .item-info { flex: 1; font-size: 0.9rem; }
-    .profit { color: #059669; font-weight: bold; }
-    .del-btn {
-      width: auto; padding: 6px 10px; background: #fee2e2; color: #dc2626;
-      border: none; font-size: 0.8rem; margin: 0;
+    .item-info { flex: 1; font-size: 0.9rem; line-height: 1.45; }
+    .badge {
+      display: inline-block; font-size: 0.72rem; padding: 2px 8px; border-radius: 99px;
+      font-weight: bold; margin-right: 6px;
     }
+    .badge-stock { background: #e6e2da; color: #5c574f; }
+    .badge-listing { background: var(--blue-pale); color: var(--blue-dark); }
+    .badge-sold { background: #dff0e8; color: var(--green-soft); }
+    .meta-line { font-size: 0.78rem; color: var(--text-sub); margin: 2px 0; }
+    .profit { color: var(--green-soft); font-weight: bold; }
+    .item-actions { display: flex; flex-direction: column; gap: 6px; }
+    .small-btn {
+      width: auto; padding: 5px 10px; font-size: 0.78rem; margin: 0; cursor: pointer;
+    }
+    .edit-btn { background: var(--blue-pale); color: var(--blue-dark); border: 1px solid #c2d6e8; }
+    .del-btn { background: #faeaea; color: var(--red-soft); border: 1px solid #eccaca; }
+
+    /* ログイン画面 */
+    #authSection { max-width: 400px; margin: 60px auto; }
+    .hidden { display: none !important; }
   </style>
 </head>
 <body>
-<div class="container">
-  <h1>📦 在庫・利益管理（同期版）</h1>
 
-  <div class="summary">
-    <div><span>登録数</span><strong id="totalCount">0点</strong></div>
-    <div><span>見込利益合計</span><strong id="totalProfit">¥0</strong></div>
-  </div>
+<!-- ログイン画面 -->
+<div id="authSection" class="card">
+  <h1 style="text-align:center; margin-bottom:16px;">🔒 在庫・利益管理 ログイン</h1>
+  <label>メールアドレス</label>
+  <input type="email" id="loginEmail" placeholder="example@mail.com">
+  <label>パスワード</label>
+  <input type="password" id="loginPassword" placeholder="パスワード">
+  <button class="primary" id="loginBtn">ログイン</button>
+  <p id="authError" style="color:var(--red-soft); font-size:0.85rem; text-align:center; margin:0;"></p>
+</div>
 
-  <div class="card">
-    <input type="text" id="itemName" placeholder="商品名（例：スニーカー）">
-    <div class="row">
-      <input type="number" id="costPrice" placeholder="仕入値 (円)">
-      <input type="number" id="sellPrice" placeholder="売値 (円)">
+<!-- アプリ本体 -->
+<div id="appSection" class="container hidden">
+  <header>
+    <h1>📦 在庫・利益管理</h1>
+    <button class="logout-btn" id="logoutBtn">ログアウト</button>
+  </header>
+
+  <!-- 集計エリア -->
+  <div class="summary-grid">
+    <div class="summary-box highlight">
+      <div><span>確定利益（売却済）</span><strong id="soldProfit">¥0</strong></div>
+      <div><span>全体見込利益</span><strong id="totalProfit">¥0</strong></div>
     </div>
-    <input type="number" id="shippingFee" placeholder="送料・手数料 (円)">
-    <textarea id="memo" rows="2" placeholder="メモ（保管場所・状態など）"></textarea>
-    <label style="display:block; font-size:0.85rem; margin-bottom:4px; color:#475569;">
-      📷 写真（iPhoneならカメラ起動・アルバム選択可）
-    </label>
-    <input type="file" id="photoInput" accept="image/*">
-    <button class="primary" id="saveBtn">登録する（即同期）</button>
+    <div class="summary-box"><span>在庫中・出品中</span><strong id="activeCount">0点</strong></div>
+    <div class="summary-box"><span>売却済</span><strong id="soldCount">0点</strong></div>
   </div>
 
-  <div class="card" id="itemList">読み込み中...</div>
+  <!-- レイアウト切替タブ（スマホで縦長になりすぎない設計） -->
+  <div class="tabs">
+    <button class="tab-btn active" id="tabList">📋 一覧・検索</button>
+    <button class="tab-btn" id="tabForm">✏️ 新規登録・編集</button>
+  </div>
+
+  <!-- 登録・編集フォーム -->
+  <div id="formView" class="card hidden">
+    <h2 id="formTitle" style="font-size:1rem; margin:0 0 12px; color:var(--blue-dark);">新規アイテム登録</h2>
+    <input type="hidden" id="editId">
+
+    <div class="row">
+      <div>
+        <label>ステータス</label>
+        <select id="status">
+          <option value="在庫中">在庫中</option>
+          <option value="出品中">出品中</option>
+          <option value="売却済">売却済</option>
+        </select>
+      </div>
+      <div>
+        <label>日付（仕入日・売上日）</label>
+        <input type="date" id="itemDate">
+      </div>
+    </div>
+
+    <label>商品名 *</label>
+    <input type="text" id="itemName" placeholder="例：スニーカー 27cm">
+
+    <div class="row">
+      <div>
+        <label>カテゴリ</label>
+        <input type="text" id="category" placeholder="例：衣類・家電" list="categoryList">
+        <datalist id="categoryList">
+          <option value="アパレル"><option value="家電・ガジェット"><option value="雑貨・ホビー"><option value="書籍・ゲーム">
+        </datalist>
+      </div>
+      <div>
+        <label>仕入先</label>
+        <input type="text" id="supplier" placeholder="例：セカスト・店舗" list="supplierList">
+        <datalist id="supplierList">
+          <option value="セカンドストリート"><option value="ハードオフ"><option value="ネット仕入"><option value="その他">
+        </datalist>
+      </div>
+    </div>
+
+    <div class="row">
+      <div>
+        <label>仕入値 (円)</label>
+        <input type="number" id="costPrice" placeholder="0">
+      </div>
+      <div>
+        <label>売値 (円)</label>
+        <input type="number" id="sellPrice" placeholder="0">
+      </div>
+      <div>
+        <label>送料・手数料</label>
+        <input type="number" id="shippingFee" placeholder="0">
+      </div>
+    </div>
+
+    <label>メモ（保管場所・状態など）</label>
+    <textarea id="memo" rows="2" placeholder="メモを入力"></textarea>
+
+    <label>📷 写真（変更しない場合は未選択のままでOK）</label>
+    <input type="file" id="photoInput" accept="image/*">
+    <input type="hidden" id="existingImage">
+
+    <div class="row" style="margin-top:6px;">
+      <button class="secondary hidden" id="cancelEditBtn" type="button">キャンセル</button>
+      <button class="primary" id="saveBtn" type="button">保存する</button>
+    </div>
+  </div>
+
+  <!-- 一覧・検索・CSV書き出し -->
+  <div id="listView" class="card">
+    <div class="filter-bar">
+      <input type="text" id="searchInput" placeholder="🔍 商品名・仕入先・メモ検索">
+      <select id="statusFilter">
+        <option value="ALL">すべて表示</option>
+        <option value="在庫中">在庫中のみ</option>
+        <option value="出品中">出品中のみ</option>
+        <option value="売却済">売却済のみ</option>
+      </select>
+      <button class="secondary csv-btn" id="csvBtn">📥 CSV出力</button>
+    </div>
+    <div id="itemList">読み込み中...</div>
+  </div>
 </div>
 
 <script type="module">
   import { initializeApp } from "https://gstatic.com";
-  import { getFirestore, collection, addDoc, onSnapshot, deleteDoc, doc, query, orderBy } from "https://gstatic.com";
+  import { getFirestore, collection, addDoc, updateDoc, onSnapshot, deleteDoc, doc, query, orderBy } from "https://gstatic.com";
+  import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://gstatic.com";
 
-  // ★ここにFirebaseの設定（firebaseConfig）を貼り付け★
+  // ★ここにあなたのFirebase設定（firebaseConfig）を貼り付け★
   const firebaseConfig = {
-    apiKey: "YOUR_API_KEY",
-    authDomain: "YOUR_PROJECT_https://firebaseapp.com",
-    projectId: "YOUR_PROJECT_ID",
-    storageBucket: "YOUR_PROJECT_https://appspot.com",
-    messagingSenderId: "YOUR_SENDER_ID",
-    appId: "YOUR_APP_ID"
-  };
-
-  const app = initializeApp(firebaseConfig);
-  const db = getFirestore(app);
-  const itemsCol = collection(db, "inventory");
-
-  // 画像を軽量圧縮して文字列化（Storage課金不要で即同期できる工夫）
-  function compressImage(file) {
-    return new Promise((resolve) => {
-      if (!file) return resolve("");
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        const img = new Image();
-        img.onload = () => {
-          const canvas = document.createElement("canvas");
-          const max = 400;
-          const scale = Math.min(max / img.width, max / img.height, 1);
-          canvas.width = img.width * scale;
-          canvas.height = img.height * scale;
-          canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
-          resolve(canvas.toDataURL("image/jpeg", 0.65));
-        };
-        img.src = e.target.result;
-      };
-      reader.readAsDataURL(file);
-    });
-  }
-
-  // 登録処理
-  document.getElementById("saveBtn").onclick = async () => {
-    const name = document.getElementById("itemName").value.trim();
-    if (!name) return alert("商品名を入力してください");
-    const cost = Number(document.getElementById("costPrice").value) || 0;
-    const sell = Number(document.getElementById("sellPrice").value) || 0;
-    const fee = Number(document.getElementById("shippingFee").value) || 0;
-    const memo = document.getElementById("memo").value.trim();
-    const file = document.getElementById("photoInput").files[0];
-
-    const btn = document.getElementById("saveBtn");
-    btn.disabled = true; btn.textContent = "保存中...";
-
-    const imageBase64 = await compressImage(file);
-    await addDoc(itemsCol, {
-      name, cost, sell, fee, profit: sell - cost - fee,
-      memo, image: imageBase64, createdAt: Date.now()
-    });
-
-    ["itemName", "costPrice", "sellPrice", "shippingFee", "memo", "photoInput"].forEach(id => {
-      document.getElementById(id).value = "";
-    });
-    btn.disabled = false; btn.textContent = "登録する（即同期）";
-  };
-
-  // PC・iPhone間のリアルタイム同期受信
-  const q = query(itemsCol, orderBy("createdAt", "desc"));
-  onSnapshot(q, (snapshot) => {
-    const list = document.getElementById("itemList");
-    list.innerHTML = "";
-    let count = 0, totalProfit = 0;
-
-    snapshot.forEach((docSnap) => {
-      const d = docSnap.data();
-      count++;
-      totalProfit += (d.profit || 0);
-
-      const div = document.createElement("div");
-      div.className = "item";
-      div.innerHTML = `
-        <img src="${d.image || 'data:image/svg+xml,<svg xmlns=%22http://w3.org width=%2264%22 height=%2264%22><rect width=%2264%22 height=%2264%22 fill=%22%23e2e8f0%22/></svg>'}">
-        <div class="item-info">
-          <strong>${d.name}</strong><br>
-          売値: ¥${d.sell.toLocaleString()} / 仕入: ¥${d.cost.toLocaleString()}<br>
-          <span class="profit">利益: ¥${d.profit.toLocaleString()}</span>
-          ${d.memo ? `<div style="color:#64748b;font-size:0.8rem;">📝 ${d.memo}</div>` : ""}
-        </div>
-        <button class="del-btn" data-id="${docSnap.id}">削除</button>
-      `;
-      div.querySelector(".del-btn").onclick = () => deleteDoc(doc(db, "inventory", docSnap.id));
-      list.appendChild(div);
-    });
-
-    if (count === 0) list.textContent = "まだデータがありません";
-    document.getElementById("totalCount").textContent = `${count}点`;
-    document.getElementById("totalProfit").textContent = `¥${totalProfit.toLocaleString()}`;
-  });
-
-  if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("./sw.js");
-  }
-</script>
-</body>
-</html>
