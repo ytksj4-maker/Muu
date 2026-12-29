@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>在庫・利益管理</title>
+  <link rel="manifest" href="manifest.json">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <link rel="apple-touch-icon" href="icon.png">
+  <style>
+    :root {
+      --bg-main: #edf2f5;       /* 爽やかなペールブルーグレー */
+      --bg-card: #fcfcfa;       /* 温かみのあるアイボリーホワイト */
+      --border-soft: #d5dfe6;   /* 淡いブルーグレー境界線 */
+      --text-main: #2c353d;     /* 落ち着いたスレートネイビー */
+      --text-sub: #6c7a86;      /* クールグレー */
+      --accent: #4a89dc;        /* 澄んだスカイブルー */
+      --accent-dark: #356bb3;   /* 濃いめブルー */
+      --accent-pale: #e3effb;   /* 淡いアイスブルー */
+      --green-soft: #2e8b67;    /* 利益グリーン */
+      --red-soft: #d15b5b;      /* 削除・警告 */
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg-main); color: var(--text-main); margin: 0;
+      padding: env(safe-area-inset-top) 14px env(safe-area-inset-bottom);
+    }
+    .container { max-width: 600px; margin: 0 auto; padding: 14px 0 70px; }
+    header {
+      display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;
+    }
+    h1 { font-size: 1.2rem; margin: 0; color: var(--text-main); }
+
+    /* 集計ダッシュボード */
+    .summary-grid {
+      display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 14px;
+    }
+    .summary-box {
+      background: var(--bg-card); border: 1px solid var(--border-soft);
+      border-radius: 12px; padding: 10px 12px; text-align: center;
+    }
+    .summary-box.highlight {
+      background: var(--accent-pale); border-color: #bfd7f2; grid-column: span 2;
+      display: flex; justify-content: space-around; align-items: center;
+    }
+    .summary-box span { display: block; font-size: 0.75rem; color: var(--text-sub); }
+    .summary-box strong { font-size: 1.15rem; color: var(--text-main); }
+    .summary-box.highlight strong { color: var(--accent-dark); }
+
+    /* タブ切替 */
+    .tabs { display: flex; gap: 6px; margin-bottom: 12px; }
+    .tab-btn {
+      flex: 1; padding: 10px 6px; border-radius: 10px; border: 1px solid var(--border-soft);
+      background: var(--bg-card); color: var(--text-sub); font-weight: bold; font-size: 0.9rem;
+      cursor: pointer; margin: 0;
+    }
+    .tab-btn.active {
+      background: var(--accent); color: #fff; border-color: var(--accent);
+    }
+
+    .card {
+      background: var(--bg-card); border: 1px solid var(--border-soft);
+      padding: 16px; border-radius: 14px; margin-bottom: 14px;
+    }
+    label { display: block; font-size: 0.8rem; color: var(--text-sub); margin-bottom: 4px; }
+    input, select, textarea, button {
+      width: 100%; box-sizing: border-box; font-size: 16px;
+      padding: 10px; margin-bottom: 10px; border: 1px solid var(--border-soft);
+      border-radius: 8px; background: #fff; color: var(--text-main);
+    }
+    input:focus, select:focus, textarea:focus {
+      outline: none; border-color: var(--accent);
+    }
+    .row { display: flex; gap: 8px; }
+    .row > div { flex: 1; }
+
+    /* プリセットボタン群 */
+    .preset-group { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+    .preset-btn {
+      width: auto; padding: 5px 10px; font-size: 0.78rem; margin: 0;
+      background: var(--accent-pale); color: var(--accent-dark);
+      border: 1px solid #bfd7f2; border-radius: 6px; cursor: pointer; font-weight: 600;
+    }
+    .preset-btn:active { background: var(--accent); color: #fff; }
+
+    .profit-preview {
+      background: #eef7f3; border: 1px solid #c5e3d6; color: var(--green-soft);
+      padding: 8px 12px; border-radius: 8px; font-weight: bold; text-align: right;
+      margin-bottom: 12px; font-size: 0.95rem;
+    }
+
+    button.primary {
+      background: var(--accent); color: #fff; border: none; font-weight: bold; cursor: pointer;
+    }
+    button.primary:hover { background: var(--accent-dark); }
+    button.secondary {
+      background: var(--accent-pale); color: var(--accent-dark); border: 1px solid #bfd7f2;
+      font-weight: bold; cursor: pointer;
+    }
+
+    /* 検索・フィルターバー */
+    .filter-bar { display: flex; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+    .filter-bar input { flex: 2; min-width: 150px; margin-bottom: 0; }
+    .filter-bar select { flex: 1; min-width: 110px; margin-bottom: 0; }
+    .csv-btn { padding: 8px 12px; font-size: 0.85rem; width: auto; margin-bottom: 0; }
+
+    /* 商品リスト */
+    .item {
+      display: flex; gap: 12px; align-items: flex-start;
+      border-bottom: 1px solid var(--border-soft); padding: 12px 0;
+    }
+    .item:last-child { border-bottom: none; padding-bottom: 0; }
+    .item img {
+      width: 68px; height: 68px; object-fit: cover; border-radius: 10px;
+      background: #e1e8ed; border: 1px solid var(--border-soft); flex-shrink: 0;
+    }
+    .item-info { flex: 1; font-size: 0.9rem; line-height: 1.45; }
+    .badge {
+      display: inline-block; font-size: 0.72rem; padding: 2px 8px; border-radius: 99px;
+      font-weight: bold; margin-right: 6px;
+    }
+    .badge-stock { background: #e3e8ec; color: #4e5b66; }
+    .badge-listing { background: var(--accent-pale); color: var(--accent-dark); }
+    .badge-sold { background: #dcf2e8; color: var(--green-soft); }
+    .meta-line { font-size: 0.78rem; color: var(--text-sub); margin: 2px 0; }
+    .profit { color: var(--green-soft); font-weight: bold; }
+    .item-actions { display: flex; flex-direction: column; gap: 6px; }
+    .small-btn { width: auto; padding: 5px 10px; font-size: 0.78rem; margin: 0; cursor: pointer; }
+    .edit-btn { background: var(--accent-pale); color: var(--accent-dark); border: 1px solid #bfd7f2; }
+    .del-btn { background: #fbeaea; color: var(--red-soft); border: 1px solid #f0c5c5; }
+
+    /* 候補リスト管理タグ */
+    .tag-list { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+    .tag {
+      background: var(--accent-pale); color: var(--accent-dark); border: 1px solid #bfd7f2;
+      padding: 4px 10px; border-radius: 99px; font-size: 0.82rem;
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    .tag span { cursor: pointer; font-weight: bold; color: var(--red-soft); }
+
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <header>
+    <h1>📦 在庫・利益管理</h1>
+  </header>
+
+  <!-- 集計エリア -->
+  <div class="summary-grid">
+    <div class="summary-box highlight">
+      <div><span>確定利益（売却済）</span><strong id="soldProfit">¥0</strong></div>
+      <div><span>全体見込利益</span><strong id="totalProfit">¥0</strong></div>
+    </div>
+    <div class="summary-box"><span>在庫中・出品中</span><strong id="activeCount">0点</strong></div>
+    <div class="summary-box"><span>売却済</span><strong id="soldCount">0点</strong></div>
+  </div>
+
+  <!-- タブ切替 -->
+  <div class="tabs">
+    <button class="tab-btn active" id="tabList">📋 一覧</button>
+    <button class="tab-btn" id="tabForm">✏️ 登録・編集</button>
+    <button class="tab-btn" id="tabSettings">⚙️ 候補設定</button>
+  </div>
+
+  <!-- 1. 登録・編集フォーム -->
+  <div id="formView" class="card hidden">
+    <h2 id="formTitle" style="font-size:1rem; margin:0 0 12px; color:var(--accent-dark);">新規アイテム登録</h2>
+    <input type="hidden" id="editId">
+
+    <div class="row">
+      <div>
+        <label>ステータス</label>
+        <select id="status">
+          <option value="在庫中">在庫中</option>
+          <option value="出品中">出品中</option>
+          <option value="売却済">売却済</option>
+        </select>
+      </div>
+      <div>
+        <label>日付</label>
+        <input type="date" id="itemDate">
+      </div>
+    </div>
+
+    <label>商品名 *</label>
+    <input type="text" id="itemName" placeholder="例：スニーカー 27cm">
+
+    <div class="row">
+      <div>
+        <label>カテゴリ（選択・入力可）</label>
+        <input type="text" id="category" placeholder="選択・入力" list="categoryDatalist">
+        <datalist id="categoryDatalist"></datalist>
+      </div>
+      <div>
+        <label>仕入先（選択・入力可）</label>
+        <input type="text" id="supplier" placeholder="選択・入力" list="supplierDatalist">
+        <datalist id="supplierDatalist"></datalist>
+      </div>
+    </div>
+
+    <div class="row">
+      <div>
+        <label>仕入値 (円)</label>
+        <input type="number" id="costPrice" placeholder="0">
+      </div>
+      <div>
+        <label>売値 (円)</label>
+        <input type="number" id="sellPrice" placeholder="0">
+      </div>
+    </div>
+
+    <!-- 手数料プリセット＆編集欄 -->
+    <label>販路手数料プリセット（タップで反映・数値の直接編集も可）</label>
+    <div class="preset-group">
+      <button type="button" class="preset-btn" data-rate="10">メルカリ (10%)</button>
+      <button type="button" class="preset-btn" data-rate="5">Yahoo!フリマ (5%)</button>
+      <button type="button" class="preset-btn" data-rate="0">なし (0%)</button>
+    </div>
+    <div class="row">
+      <div>
+        <label>手数料率 (%)</label>
+        <input type="number" id="feeRate" placeholder="10" step="0.1">
+      </div>
+      <div>
+        <label>手数料額 (円・修正可)</label>
+        <input type="number" id="platformFee" placeholder="0">
+      </div>
+      <div>
+        <label>送料 (円)</label>
+        <input type="number" id="shippingFee" placeholder="0">
+      </div>
+    </div>
+
+    <label>送料クイック入力</label>
+    <div class="preset-group">
+      <button type="button" class="preset-btn ship-btn" data-ship="210">ネコポス 210円</button>
+      <button type="button" class="preset-btn ship-btn" data-ship="215">ゆうパケット 215円</button>
+      <button type="button" class="preset-btn ship-btn" data-ship="450">コンパクト 450円</button>
+      <button type="button" class="preset-btn ship-btn" data-ship="750">宅急便 750円</button>
+    </div>
+
+    <div class="profit-preview" id="profitPreview">見込利益：¥0</div>
+
+    <label>メモ（保管場所・状態・キャンペーン内容など）</label>
+    <textarea id="memo" rows="2" placeholder="メモを入力"></textarea>
+
+    <label>📷 写真（変更しない場合は未選択のままでOK）</label>
+    <input type="file" id="photoInput" accept="image/*">
+    <input type="hidden" id="existingImage">
