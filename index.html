@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>在庫・利益管理</title>
+  <link rel="manifest" href="manifest.json">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <link rel="apple-touch-icon" href="icon.png">
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #f8fafc; color: #1e293b; margin: 0;
+      padding: env(safe-area-inset-top) 16px env(safe-area-inset-bottom);
+    }
+    .container { max-width: 520px; margin: 0 auto; padding: 16px 0 60px; }
+    h1 { font-size: 1.25rem; margin-bottom: 12px; text-align: center; }
+    .summary {
+      background: #2563eb; color: #fff; padding: 14px; border-radius: 12px;
+      display: flex; justify-content: space-around; margin-bottom: 16px; text-align: center;
+    }
+    .summary div span { display: block; font-size: 0.75rem; opacity: 0.9; }
+    .summary div strong { font-size: 1.15rem; }
+    .card {
+      background: #fff; padding: 16px; border-radius: 12px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.08); margin-bottom: 16px;
+    }
+    input, textarea, button {
+      width: 100%; box-sizing: border-box; font-size: 16px;
+      padding: 10px; margin-bottom: 10px; border: 1px solid #cbd5e1; border-radius: 8px;
+    }
+    .row { display: flex; gap: 8px; }
+    button.primary {
+      background: #2563eb; color: #fff; border: none; font-weight: bold; cursor: pointer;
+    }
+    .item {
+      display: flex; gap: 12px; align-items: center;
+      border-bottom: 1px solid #e2e8f0; padding: 12px 0;
+    }
+    .item:last-child { border-bottom: none; }
+    .item img {
+      width: 64px; height: 64px; object-fit: cover; border-radius: 8px; background: #e2e8f0;
+    }
+    .item-info { flex: 1; font-size: 0.9rem; }
+    .profit { color: #059669; font-weight: bold; }
+    .del-btn {
+      width: auto; padding: 6px 10px; background: #fee2e2; color: #dc2626;
+      border: none; font-size: 0.8rem; margin: 0;
+    }
+  </style>
+</head>
+<body>
+<div class="container">
+  <h1>📦 在庫・利益管理（同期版）</h1>
+
+  <div class="summary">
+    <div><span>登録数</span><strong id="totalCount">0点</strong></div>
+    <div><span>見込利益合計</span><strong id="totalProfit">¥0</strong></div>
+  </div>
+
+  <div class="card">
+    <input type="text" id="itemName" placeholder="商品名（例：スニーカー）">
+    <div class="row">
+      <input type="number" id="costPrice" placeholder="仕入値 (円)">
+      <input type="number" id="sellPrice" placeholder="売値 (円)">
+    </div>
+    <input type="number" id="shippingFee" placeholder="送料・手数料 (円)">
+    <textarea id="memo" rows="2" placeholder="メモ（保管場所・状態など）"></textarea>
+    <label style="display:block; font-size:0.85rem; margin-bottom:4px; color:#475569;">
+      📷 写真（iPhoneならカメラ起動・アルバム選択可）
+    </label>
+    <input type="file" id="photoInput" accept="image/*">
+    <button class="primary" id="saveBtn">登録する（即同期）</button>
+  </div>
+
+  <div class="card" id="itemList">読み込み中...</div>
+</div>
+
+<script type="module">
+  import { initializeApp } from "https://gstatic.com";
+  import { getFirestore, collection, addDoc, onSnapshot, deleteDoc, doc, query, orderBy } from "https://gstatic.com";
+
+  // ★ここにFirebaseの設定（firebaseConfig）を貼り付け★
+  const firebaseConfig = {
+    apiKey: "YOUR_API_KEY",
+    authDomain: "YOUR_PROJECT_https://firebaseapp.com",
+    projectId: "YOUR_PROJECT_ID",
+    storageBucket: "YOUR_PROJECT_https://appspot.com",
+    messagingSenderId: "YOUR_SENDER_ID",
+    appId: "YOUR_APP_ID"
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const db = getFirestore(app);
+  const itemsCol = collection(db, "inventory");
+
+  // 画像を軽量圧縮して文字列化（Storage課金不要で即同期できる工夫）
+  function compressImage(file) {
+    return new Promise((resolve) => {
+      if (!file) return resolve("");
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const img = new Image();
+        img.onload = () => {
+          const canvas = document.createElement("canvas");
+          const max = 400;
+          const scale = Math.min(max / img.width, max / img.height, 1);
+          canvas.width = img.width * scale;
+          canvas.height = img.height * scale;
+          canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+          resolve(canvas.toDataURL("image/jpeg", 0.65));
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  // 登録処理
+  document.getElementById("saveBtn").onclick = async () => {
+    const name = document.getElementById("itemName").value.trim();
+    if (!name) return alert("商品名を入力してください");
+    const cost = Number(document.getElementById("costPrice").value) || 0;
+    const sell = Number(document.getElementById("sellPrice").value) || 0;
+    const fee = Number(document.getElementById("shippingFee").value) || 0;
+    const memo = document.getElementById("memo").value.trim();
+    const file = document.getElementById("photoInput").files[0];
+
+    const btn = document.getElementById("saveBtn");
+    btn.disabled = true; btn.textContent = "保存中...";
+
+    const imageBase64 = await compressImage(file);
+    await addDoc(itemsCol, {
+      name, cost, sell, fee, profit: sell - cost - fee,
+      memo, image: imageBase64, createdAt: Date.now()
+    });
+
+    ["itemName", "costPrice", "sellPrice", "shippingFee", "memo", "photoInput"].forEach(id => {
+      document.getElementById(id).value = "";
+    });
+    btn.disabled = false; btn.textContent = "登録する（即同期）";
+  };
+
+  // PC・iPhone間のリアルタイム同期受信
+  const q = query(itemsCol, orderBy("createdAt", "desc"));
+  onSnapshot(q, (snapshot) => {
+    const list = document.getElementById("itemList");
+    list.innerHTML = "";
+    let count = 0, totalProfit = 0;
+
+    snapshot.forEach((docSnap) => {
+      const d = docSnap.data();
+      count++;
+      totalProfit += (d.profit || 0);
+
+      const div = document.createElement("div");
+      div.className = "item";
+      div.innerHTML = `
+        <img src="${d.image || 'data:image/svg+xml,<svg xmlns=%22http://w3.org width=%2264%22 height=%2264%22><rect width=%2264%22 height=%2264%22 fill=%22%23e2e8f0%22/></svg>'}">
+        <div class="item-info">
+          <strong>${d.name}</strong><br>
+          売値: ¥${d.sell.toLocaleString()} / 仕入: ¥${d.cost.toLocaleString()}<br>
+          <span class="profit">利益: ¥${d.profit.toLocaleString()}</span>
+          ${d.memo ? `<div style="color:#64748b;font-size:0.8rem;">📝 ${d.memo}</div>` : ""}
+        </div>
+        <button class="del-btn" data-id="${docSnap.id}">削除</button>
+      `;
+      div.querySelector(".del-btn").onclick = () => deleteDoc(doc(db, "inventory", docSnap.id));
+      list.appendChild(div);
+    });
+
+    if (count === 0) list.textContent = "まだデータがありません";
+    document.getElementById("totalCount").textContent = `${count}点`;
+    document.getElementById("totalProfit").textContent = `¥${totalProfit.toLocaleString()}`;
+  });
+
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("./sw.js");
+  }
+</script>
+</body>
+</html>
